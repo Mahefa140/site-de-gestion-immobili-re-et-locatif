@@ -1,13 +1,18 @@
 <script setup lang="ts">
-import { Head, Link } from '@inertiajs/vue3';
+import { Head, Link, router, useForm, usePage } from '@inertiajs/vue3';
 import { computed, ref } from 'vue';
 import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import PublicLayout from '@/layouts/PublicLayout.vue';
 
 defineOptions({ layout: PublicLayout });
 
 const props = defineProps<{
+    succes: string | null;
+    utilisateur: { nom: string; email: string } | null;
+    peut_demander_visite: boolean;
+    est_favori: boolean;
     bien: {
         slug: string;
         titre: string;
@@ -31,6 +36,41 @@ const props = defineProps<{
         photos: { url: string; miniature: string }[];
     };
 }>();
+
+const formulaire = useForm({
+    nom_visiteur: props.utilisateur?.nom ?? '',
+    email_visiteur: props.utilisateur?.email ?? '',
+    telephone_visiteur: '',
+    souhait_debut: '',
+    souhait_fin: '',
+    message: '',
+    consentement: false,
+    site_web: '', // champ piège anti-robots : doit rester vide
+});
+
+function demanderVisite() {
+    formulaire.post(`/biens/${props.bien.slug}/visite`, {
+        preserveScroll: true,
+        onSuccess: () => formulaire.reset('telephone_visiteur', 'souhait_debut', 'souhait_fin', 'message', 'consentement'),
+    });
+}
+
+const champ =
+    'h-9 w-full rounded-md border border-input bg-background px-3 text-sm shadow-xs outline-none focus-visible:ring-2 focus-visible:ring-ring';
+const erreur = 'mt-1 text-xs text-destructive';
+
+const connecte = computed(() => !!(usePage().props as any).auth?.user);
+
+function basculerFavori() {
+    const url = `/favoris/${props.bien.slug}`;
+    const options = { preserveScroll: true, preserveState: true };
+
+    if (props.est_favori) {
+        router.delete(url, options);
+    } else {
+        router.put(url, {}, options);
+    }
+}
 
 const indexPhoto = ref(0);
 const photoActive = computed(() => props.bien.photos[indexPhoto.value] ?? null);
@@ -63,6 +103,10 @@ function dateFr(valeur: string): string {
     <Link href="/biens" class="mb-4 inline-block text-sm text-muted-foreground hover:underline">
         ← Retour aux biens
     </Link>
+
+    <p v-if="succes" class="mb-4 rounded-md border border-green-600/30 bg-green-600/10 p-3 text-sm" role="status">
+        {{ succes }}
+    </p>
 
     <div class="grid gap-8 lg:grid-cols-3">
         <div class="space-y-6 lg:col-span-2">
@@ -97,7 +141,22 @@ function dateFr(valeur: string): string {
                     <Badge v-if="bien.categorie" variant="secondary">{{ bien.categorie }}</Badge>
                     <Badge v-if="bien.est_meuble" variant="outline">Meublé</Badge>
                 </div>
-                <h1 class="text-2xl font-semibold">{{ bien.titre }}</h1>
+                <div class="flex items-start justify-between gap-3">
+                    <h1 class="text-2xl font-semibold">{{ bien.titre }}</h1>
+                    <button
+                        v-if="connecte"
+                        type="button"
+                        class="shrink-0 rounded-md border px-3 py-1.5 text-sm hover:bg-muted"
+                        :class="est_favori ? 'text-red-500' : ''"
+                        :aria-pressed="est_favori"
+                        @click="basculerFavori"
+                    >
+                        {{ est_favori ? '♥ Dans mes favoris' : '♡ Ajouter aux favoris' }}
+                    </button>
+                    <Link v-else href="/login" class="shrink-0 rounded-md border px-3 py-1.5 text-sm hover:bg-muted">
+                        ♡ Se connecter pour enregistrer
+                    </Link>
+                </div>
                 <p class="text-muted-foreground">{{ [bien.quartier, bien.ville].filter(Boolean).join(', ') }}</p>
             </div>
 
@@ -164,6 +223,74 @@ function dateFr(valeur: string): string {
                     <p class="border-t pt-3 text-xs text-muted-foreground">
                         La localisation exacte est communiquée lors de la prise de contact.
                     </p>
+                </CardContent>
+            </Card>
+
+            <div v-if="peut_demander_visite" class="mt-4">
+                <Link
+                    :href="`/biens/${bien.slug}/candidature`"
+                    class="block w-full rounded-md bg-primary px-4 py-2 text-center text-sm font-medium text-primary-foreground hover:opacity-90"
+                >
+                    Déposer une candidature
+                </Link>
+                <p class="mt-1 text-center text-xs text-muted-foreground">Un compte est nécessaire.</p>
+            </div>
+
+            <Card v-if="peut_demander_visite" class="mt-4">
+                <CardContent class="p-5">
+                    <h2 class="mb-3 font-medium">Demander une visite</h2>
+
+                    <form class="space-y-3" @submit.prevent="demanderVisite">
+                        <div>
+                            <label for="v-nom" class="mb-1 block text-sm">Nom *</label>
+                            <input id="v-nom" v-model="formulaire.nom_visiteur" type="text" maxlength="150" autocomplete="name" :class="champ" />
+                            <p v-if="formulaire.errors.nom_visiteur" :class="erreur">{{ formulaire.errors.nom_visiteur }}</p>
+                        </div>
+                        <div>
+                            <label for="v-email" class="mb-1 block text-sm">E-mail *</label>
+                            <input id="v-email" v-model="formulaire.email_visiteur" type="email" maxlength="255" autocomplete="email" :class="champ" />
+                            <p v-if="formulaire.errors.email_visiteur" :class="erreur">{{ formulaire.errors.email_visiteur }}</p>
+                        </div>
+                        <div>
+                            <label for="v-tel" class="mb-1 block text-sm">Téléphone</label>
+                            <input id="v-tel" v-model="formulaire.telephone_visiteur" type="tel" maxlength="30" autocomplete="tel" :class="champ" />
+                            <p v-if="formulaire.errors.telephone_visiteur" :class="erreur">{{ formulaire.errors.telephone_visiteur }}</p>
+                        </div>
+                        <div>
+                            <label for="v-debut" class="mb-1 block text-sm">Date et heure souhaitées *</label>
+                            <input id="v-debut" v-model="formulaire.souhait_debut" type="datetime-local" :class="champ" />
+                            <p v-if="formulaire.errors.souhait_debut" :class="erreur">{{ formulaire.errors.souhait_debut }}</p>
+                        </div>
+                        <div>
+                            <label for="v-fin" class="mb-1 block text-sm">Jusqu'à (facultatif)</label>
+                            <input id="v-fin" v-model="formulaire.souhait_fin" type="datetime-local" :class="champ" />
+                            <p v-if="formulaire.errors.souhait_fin" :class="erreur">{{ formulaire.errors.souhait_fin }}</p>
+                        </div>
+                        <div>
+                            <label for="v-message" class="mb-1 block text-sm">Message</label>
+                            <textarea
+                                id="v-message"
+                                v-model="formulaire.message"
+                                rows="3"
+                                maxlength="1000"
+                                class="w-full rounded-md border border-input bg-background px-3 py-2 text-sm shadow-xs outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                            />
+                            <p v-if="formulaire.errors.message" :class="erreur">{{ formulaire.errors.message }}</p>
+                        </div>
+
+                        <!-- Champ piège : invisible pour les humains -->
+                        <input v-model="formulaire.site_web" type="text" name="site_web" tabindex="-1" autocomplete="off" class="hidden" aria-hidden="true" />
+
+                        <label class="flex items-start gap-2 text-xs text-muted-foreground">
+                            <input v-model="formulaire.consentement" type="checkbox" class="mt-0.5 size-4" />
+                            <span>
+                                J'accepte que mes coordonnées soient transmises au propriétaire pour organiser cette visite.
+                            </span>
+                        </label>
+                        <p v-if="formulaire.errors.consentement" :class="erreur">{{ formulaire.errors.consentement }}</p>
+
+                        <Button type="submit" class="w-full" :disabled="formulaire.processing">Envoyer la demande</Button>
+                    </form>
                 </CardContent>
             </Card>
         </aside>

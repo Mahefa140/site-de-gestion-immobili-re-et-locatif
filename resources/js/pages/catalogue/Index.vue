@@ -1,9 +1,8 @@
 <script setup lang="ts">
 import { Head, Link, router } from '@inertiajs/vue3';
 import { reactive } from 'vue';
-import { Badge } from '@/components/ui/badge';
+import BienCarte from '@/components/BienCarte.vue';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent } from '@/components/ui/card';
 import PublicLayout from '@/layouts/PublicLayout.vue';
 
 defineOptions({ layout: PublicLayout });
@@ -23,6 +22,7 @@ type BienResume = {
     surface_m2: number | null;
     est_meuble: boolean;
     image: string | null;
+    est_favori: boolean;
 };
 
 const props = defineProps<{
@@ -57,19 +57,6 @@ function appliquer() {
 function reinitialiser() {
     Object.assign(form, { q: '', ville: '', categorie: '', prix_min: '', prix_max: '', pieces: '', tri: 'recent' });
     router.get('/biens');
-}
-
-const periodes: Record<string, string> = {
-    mensuelle: '/ mois',
-    trimestrielle: '/ trimestre',
-    semestrielle: '/ semestre',
-    annuelle: '/ an',
-};
-
-function prix(montant: number, devise: string): string {
-    const symbole = devise === 'MGA' ? 'Ar' : devise;
-
-    return `${new Intl.NumberFormat('fr-FR').format(montant)} ${symbole}`;
 }
 
 const champ =
@@ -125,40 +112,7 @@ const champ =
     </div>
 
     <div v-else class="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
-        <Link v-for="bien in biens.data" :key="bien.slug" :href="`/biens/${bien.slug}`" class="group">
-            <Card class="h-full overflow-hidden transition group-hover:shadow-md">
-                <img
-                    v-if="bien.image"
-                    :src="bien.image"
-                    :alt="bien.titre"
-                    loading="lazy"
-                    class="h-48 w-full object-cover"
-                />
-                <div v-else class="flex h-48 w-full items-center justify-center bg-muted text-sm text-muted-foreground">
-                    Pas de photo
-                </div>
-
-                <CardContent class="space-y-2 p-4">
-                    <div class="flex flex-wrap items-center gap-2">
-                        <Badge v-if="bien.categorie" variant="secondary">{{ bien.categorie }}</Badge>
-                        <Badge v-if="bien.est_meuble" variant="outline">Meublé</Badge>
-                    </div>
-                    <h2 class="font-medium group-hover:underline">{{ bien.titre }}</h2>
-                    <p class="text-sm text-muted-foreground">
-                        {{ [bien.quartier, bien.ville].filter(Boolean).join(', ') }}
-                    </p>
-                    <p class="text-sm text-muted-foreground">
-                        <span v-if="bien.nb_pieces">{{ bien.nb_pieces }} pièces</span>
-                        <span v-if="bien.nb_chambres"> · {{ bien.nb_chambres }} ch.</span>
-                        <span v-if="bien.surface_m2"> · {{ bien.surface_m2 }} m²</span>
-                    </p>
-                    <p class="text-lg font-semibold">
-                        {{ prix(bien.loyer, bien.devise) }}
-                        <span class="text-sm font-normal text-muted-foreground">{{ periodes[bien.periodicite] }}</span>
-                    </p>
-                </CardContent>
-            </Card>
-        </Link>
+        <BienCarte v-for="bien in biens.data" :key="bien.slug" :bien="bien" />
     </div>
 
     <nav v-if="biens.last_page > 1" class="mt-8 flex items-center justify-between text-sm" aria-label="Pagination">

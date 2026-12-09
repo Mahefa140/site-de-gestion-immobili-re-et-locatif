@@ -6,6 +6,7 @@ use App\Models\Annonce;
 use App\Models\Bien;
 use App\Models\CategorieBien;
 use App\Models\Ville;
+use App\Support\PresentateurBien;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
@@ -51,22 +52,10 @@ class CatalogueController
             default     => $requete->orderByDesc('id'),
         };
 
-        $biens = $requete->paginate(12)->withQueryString()->through(fn (Bien $bien) => [
-            'slug'        => $bien->slug,
-            'titre'       => $bien->titre,
-            'categorie'   => $bien->categorie?->nom,
-            'ville'       => $bien->ville?->nom,
-            'quartier'    => $bien->quartier,
-            'loyer'       => (float) $bien->loyer,
-            'charges'     => (float) $bien->charges,
-            'devise'      => $bien->devise,
-            'periodicite' => $bien->periodicite,
-            'nb_pieces'   => $bien->nb_pieces,
-            'nb_chambres' => $bien->nb_chambres,
-            'surface_m2'  => $bien->surface_m2 !== null ? (float) $bien->surface_m2 : null,
-            'est_meuble'  => (bool) $bien->est_meuble,
-            'image'       => $this->imagePrincipale($bien),
-        ]);
+        $idsFavoris = PresentateurBien::idsFavoris($request->user());
+
+        $biens = $requete->paginate(12)->withQueryString()
+            ->through(fn (Bien $bien) => PresentateurBien::carte($bien, $idsFavoris));
 
         return Inertia::render('catalogue/Index', [
             'biens'      => $biens,
@@ -76,7 +65,7 @@ class CatalogueController
         ]);
     }
 
-    public function show(Bien $bien): Response
+    public function show(Request $request, Bien $bien): Response
     {
         // Visible uniquement si le bien est disponible ET qu'une annonce publiée existe
         $annonce = $bien->annonces()->publiees()->latest('publiee_le')->first();
@@ -87,7 +76,14 @@ class CatalogueController
 
         $bien->load(['ville:id,nom', 'categorie:id,nom', 'equipements:id,nom', 'media']);
 
+        $utilisateur = $request->user();
+
         return Inertia::render('catalogue/Show', [
+            'succes'      => session('succes'),
+            // Pré-remplissage du formulaire pour un utilisateur connecté (jamais pour le propriétaire du bien)
+            'utilisateur' => $utilisateur ? ['nom' => $utilisateur->name, 'email' => $utilisateur->email] : null,
+            'peut_demander_visite' => $utilisateur === null || $utilisateur->id !== $bien->proprietaire_id,
+            'est_favori'  => in_array($bien->id, PresentateurBien::idsFavoris($utilisateur), true),
             'bien' => [
                 'slug'           => $bien->slug,
                 'titre'          => $annonce->titre ?: $bien->titre,
@@ -114,16 +110,5 @@ class CatalogueController
                 ])->values(),
             ],
         ]);
-    }
-
-    private function imagePrincipale(Bien $bien): ?string
-    {
-        $media = $bien->getFirstMedia('photos');
-
-        if (! $media) {
-            return null;
-        }
-
-        return $media->hasGeneratedConversion('miniature') ? $media->getUrl('miniature') : $media->getUrl();
     }
 }
