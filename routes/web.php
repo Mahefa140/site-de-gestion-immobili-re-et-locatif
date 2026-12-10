@@ -20,4 +20,5 @@ require __DIR__.'/logement.php';
 require __DIR__.'/site.php';
 require __DIR__.'/candidatures.php';
 require __DIR__.'/administration.php';
+require __DIR__.'/paiements.php';
 require __DIR__.'/settings.php';

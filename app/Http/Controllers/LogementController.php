@@ -42,6 +42,8 @@ class LogementController
             'bien:id,titre,adresse,quartier,ville_id', 'bien.ville:id,nom',
             'proprietaire:id,name,email,telephone',
             'echeances' => fn ($q) => $q->orderBy('periode_debut'),
+            'paiements' => fn ($q) => $q->orderByDesc('id'),
+            'paiements.quittance:id,paiement_id',
         ]);
 
         return Inertia::render('logement/Show', [
@@ -79,6 +81,19 @@ class LogementController
                 'montant_paye'  => (float) $e->montant_paye,
                 'statut'        => $e->statut,
             ])->values(),
+            'paiements' => $contrat->paiements->map(fn ($p) => [
+                'id'            => $p->id,
+                'echeance_id'   => $p->echeance_id,
+                'montant'       => (float) $p->montant,
+                'date_paiement' => $p->date_paiement?->format('Y-m-d'),
+                'mode'          => $p->mode,
+                'statut'        => $p->statut,
+                'motif_rejet'   => $p->motif_rejet,
+                'quittance_id'  => $p->quittance?->id,
+            ])->values(),
+            'modes'     => \App\Http\Controllers\PaiementController::MODES,
+            'peut_declarer' => in_array($contrat->statut, ['actif', 'en_preavis', 'expire', 'resilie'], true),
+            'succes'    => session('succes'),
         ]);
     }
 }

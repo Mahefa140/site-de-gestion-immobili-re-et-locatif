@@ -140,7 +140,7 @@ class ContratController
     {
         Gate::authorize('gerer', $contrat);
 
-        $contrat->load(['bien:id,titre,slug', 'locataire:id,name,email,telephone', 'echeances' => fn ($q) => $q->orderBy('periode_debut')]);
+        $contrat->load(['bien:id,titre,slug', 'locataire:id,name,email,telephone', 'echeances' => fn ($q) => $q->orderBy('periode_debut'), 'paiements' => fn ($q) => $q->orderByDesc('id'), 'paiements.quittance:id,paiement_id']);
 
         return Inertia::render('proprietaire/contrats/Show', [
             'contrat' => [
@@ -171,6 +171,16 @@ class ContratController
                 'montant_paye'  => (float) $e->montant_paye,
                 'statut'        => $e->statut,
             ])->values(),
+            'paiements' => $contrat->paiements->map(fn ($p) => [
+                'id'            => $p->id,
+                'echeance_id'   => $p->echeance_id,
+                'montant'       => (float) $p->montant,
+                'date_paiement' => $p->date_paiement?->format('Y-m-d'),
+                'mode'          => $p->mode,
+                'statut'        => $p->statut,
+                'quittance_id'  => $p->quittance?->id,
+            ])->values(),
+            'modes'  => \App\Http\Controllers\PaiementController::MODES,
             'succes' => session('succes'),
         ]);
     }

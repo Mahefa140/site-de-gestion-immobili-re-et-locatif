@@ -11,7 +11,7 @@ const annee = new Date().getFullYear();
 
 <template>
     <div class="flex min-h-screen flex-col bg-background text-foreground">
-        <header class="border-b">
+        <header class="border-b print:hidden">
             <div class="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-4">
                 <Link href="/" class="text-lg font-semibold">Plateforme Immobilière</Link>
                 <nav class="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm" aria-label="Navigation principale">
@@ -36,6 +36,6 @@ const annee = new Date().getFullYear();
             <slot />
         </main>
 
-        <footer class="border-t py-6 text-center text-sm text-muted-foreground">© {{ annee }} Plateforme Immobilière</footer>
+        <footer class="border-t py-6 text-center text-sm text-muted-foreground print:hidden">© {{ annee }} Plateforme Immobilière</footer>
     </div>
 </template>

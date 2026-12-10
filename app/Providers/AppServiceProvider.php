@@ -40,6 +40,7 @@ class AppServiceProvider extends ServiceProvider
                 $liens[] = ['titre' => 'Demandes de visite', 'url' => '/espace-proprietaire/visites'];
                 $liens[] = ['titre' => 'Candidatures', 'url' => '/espace-proprietaire/candidatures'];
                 $liens[] = ['titre' => 'Contrats', 'url' => '/espace-proprietaire/contrats'];
+                $liens[] = ['titre' => 'Paiements', 'url' => '/espace-proprietaire/paiements'];
             }
 
             if ($utilisateur->can('annonces.moderer')) {

@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { Head, Link, router, usePage } from '@inertiajs/vue3';
-import { computed, ref } from 'vue';
+import { Head, Link, router, useForm, usePage } from '@inertiajs/vue3';
+import { computed, ref, watch } from 'vue';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -15,6 +15,8 @@ const props = defineProps<{
     bien: { titre: string | null };
     locataire: { nom: string | null; email: string | null; telephone: string | null };
     echeances: { id: number; periode_debut: string; periode_fin: string; date_limite: string; montant_du: number; montant_paye: number; statut: string }[];
+    paiements: { id: number; echeance_id: number | null; montant: number; date_paiement: string | null; mode: string; statut: string; quittance_id: number | null }[];
+    modes: string[];
     succes: string | null;
 }>();
 
@@ -64,6 +66,43 @@ function prix(montant: number): string {
 function date(valeur: string | null): string {
     return valeur ? new Date(valeur + 'T00:00:00').toLocaleDateString('fr-FR', { dateStyle: 'long' }) : '—';
 }
+
+
+// ---- Paiement reçu (saisi par le propriétaire : validé d'emblée, quittance émise)
+function aujourdhui(): string {
+    return new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+}
+
+const paiementForm = useForm({
+    echeance_id: '' as number | string,
+    montant: '' as number | string,
+    date_paiement: aujourdhui(),
+    mode: 'especes',
+    reference: '',
+    notes: '',
+});
+
+const echeancesAPayer = computed(() => props.echeances.filter((e) => !['payee', 'annulee'].includes(e.statut)));
+
+watch(
+    () => paiementForm.echeance_id,
+    (id) => {
+        const e = props.echeances.find((x) => x.id === Number(id));
+        if (e) {
+            paiementForm.montant = Math.round((e.montant_du - e.montant_paye) * 100) / 100;
+        }
+    },
+);
+
+function enregistrerPaiement() {
+    paiementForm.post(`${base}/paiements`, {
+        preserveScroll: true,
+        onSuccess: () => paiementForm.reset('echeance_id', 'montant', 'reference', 'notes'),
+    });
+}
+
+const libellesPaiement: Record<string, string> = { declare: 'À vérifier', valide: 'Validé', rejete: 'Rejeté', rembourse: 'Remboursé' };
+const libellesMode: Record<string, string> = { especes: 'Espèces', virement: 'Virement', mobile_money: 'Mobile money', cheque: 'Chèque', autre: 'Autre' };
 
 const champ = 'h-9 rounded-md border border-input bg-background px-3 text-sm';
 </script>
@@ -140,6 +179,59 @@ const champ = 'h-9 rounded-md border border-input bg-background px-3 text-sm';
                 <h2 class="font-medium">Résilier le contrat</h2>
                 <input v-model="motif" type="text" maxlength="1000" placeholder="Motif (obligatoire)" :class="[champ, 'w-full']" aria-label="Motif de résiliation" />
                 <Button type="button" variant="outline" @click="resilier">Résilier maintenant</Button>
+            </CardContent>
+        </Card>
+
+        <Card v-if="['actif', 'en_preavis', 'expire', 'resilie'].includes(contrat.statut)">
+            <CardContent class="space-y-4 p-4">
+                <h2 class="font-medium">Paiements</h2>
+
+                <p v-if="paiements.length === 0" class="text-sm text-muted-foreground">Aucun paiement pour l'instant.</p>
+                <ul v-else class="space-y-1 text-sm">
+                    <li v-for="p in paiements" :key="p.id" class="flex flex-wrap items-center justify-between gap-2">
+                        <Link :href="`/espace-proprietaire/paiements/${p.id}`" class="underline">
+                            {{ prix(p.montant) }} · {{ libellesMode[p.mode] ?? p.mode }} · {{ date(p.date_paiement) }}
+                        </Link>
+                        <span class="flex items-center gap-3">
+                            <Badge variant="secondary">{{ libellesPaiement[p.statut] ?? p.statut }}</Badge>
+                            <Link v-if="p.quittance_id" :href="`/quittances/${p.quittance_id}`" class="text-xs underline">Quittance</Link>
+                        </span>
+                    </li>
+                </ul>
+
+                <form v-if="echeancesAPayer.length" class="grid gap-3 border-t pt-4 sm:grid-cols-3" @submit.prevent="enregistrerPaiement">
+                    <h3 class="text-sm font-medium sm:col-span-3">Enregistrer un paiement reçu</h3>
+                    <div class="sm:col-span-3">
+                        <label for="p-echeance" class="mb-1 block text-xs text-muted-foreground">Échéance</label>
+                        <select id="p-echeance" v-model="paiementForm.echeance_id" :class="[champ, 'w-full']">
+                            <option value="" disabled>Choisir…</option>
+                            <option v-for="e in echeancesAPayer" :key="e.id" :value="e.id">
+                                {{ date(e.periode_debut) }} → {{ date(e.periode_fin) }} (reste {{ prix(e.montant_du - e.montant_paye) }})
+                            </option>
+                        </select>
+                    </div>
+                    <div>
+                        <label for="p-montant" class="mb-1 block text-xs text-muted-foreground">Montant</label>
+                        <input id="p-montant" v-model="paiementForm.montant" type="number" min="0.01" step="0.01" :class="[champ, 'w-full']" />
+                    </div>
+                    <div>
+                        <label for="p-date" class="mb-1 block text-xs text-muted-foreground">Date</label>
+                        <input id="p-date" v-model="paiementForm.date_paiement" type="date" :max="aujourdhui()" :class="[champ, 'w-full']" />
+                    </div>
+                    <div>
+                        <label for="p-mode" class="mb-1 block text-xs text-muted-foreground">Mode</label>
+                        <select id="p-mode" v-model="paiementForm.mode" :class="[champ, 'w-full']">
+                            <option v-for="m in modes" :key="m" :value="m">{{ libellesMode[m] ?? m }}</option>
+                        </select>
+                    </div>
+                    <div class="sm:col-span-3">
+                        <input v-model="paiementForm.reference" type="text" maxlength="150" placeholder="Référence (facultatif)" :class="[champ, 'w-full']" aria-label="Référence" />
+                    </div>
+                    <p v-for="(message, cle) in paiementForm.errors" :key="cle" class="text-sm text-destructive sm:col-span-3" role="alert">{{ message }}</p>
+                    <div class="sm:col-span-3">
+                        <Button type="submit" :disabled="paiementForm.processing">Enregistrer et émettre la quittance</Button>
+                    </div>
+                </form>
             </CardContent>
         </Card>
 

@@ -4,11 +4,13 @@ use App\Http\Controllers\Proprietaire\AnnonceController;
 use App\Http\Controllers\Proprietaire\BienController;
 use App\Http\Controllers\Proprietaire\CandidatureController;
 use App\Http\Controllers\Proprietaire\ContratController;
+use App\Http\Controllers\Proprietaire\PaiementController;
 use App\Http\Controllers\Proprietaire\PhotoBienController;
 use App\Http\Controllers\Proprietaire\VisiteController;
 use App\Models\Bien;
 use App\Models\Candidature;
 use App\Models\ContratLocation;
+use App\Models\Paiement;
 use App\Models\Visite;
 use Illuminate\Support\Facades\Route;
 
@@ -89,4 +91,16 @@ Route::middleware(['auth', 'verified', 'throttle:120,1'])
             ->whereNumber('contrat')->name('contrats.resilier');
         Route::post('contrats/{contrat}/annuler', [ContratController::class, 'annuler'])
             ->whereNumber('contrat')->name('contrats.annuler');
+
+        // Paiements
+        Route::get('paiements', [PaiementController::class, 'index'])
+            ->middleware('can:viewAny,' . Paiement::class)->name('paiements.index');
+        Route::get('paiements/{paiement}', [PaiementController::class, 'show'])
+            ->whereNumber('paiement')->name('paiements.show');
+        Route::post('paiements/{paiement}/valider', [PaiementController::class, 'valider'])
+            ->whereNumber('paiement')->name('paiements.valider');
+        Route::post('paiements/{paiement}/rejeter', [PaiementController::class, 'rejeter'])
+            ->whereNumber('paiement')->name('paiements.rejeter');
+        Route::post('contrats/{contrat}/paiements', [PaiementController::class, 'enregistrer'])
+            ->whereNumber('contrat')->name('contrats.paiements.store');
     });
